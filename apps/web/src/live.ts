@@ -54,12 +54,23 @@ export async function connectLive() {
       sdp: live.transport.sdp,
     });
 
+    // A delegation ID is assigned before Vox sends the first request.
+    // Scope it to the live session so identical text in distinct turns
+    // stays distinct, and duplicate events are never blindly resubmitted.
+    const submittedDelegations = new Set<string>();
+
     async function handleDelegation(
         event: any,
       ) {
         const delegationId =
           event.delegation.id;
       
+        if (typeof delegationId !== "string" || !delegationId ||
+            submittedDelegations.has(delegationId)) {
+          return;
+        }
+        submittedDelegations.add(delegationId);
+
         const context =
           event.delegation.context;
       
@@ -79,10 +90,14 @@ export async function connectLive() {
       
               sessionId:
                 "lumi-main",
+              turnId: JSON.stringify([live.session.id, delegationId]),
             }),
           },
         );
       
+        if (!result.ok) {
+          throw new Error(`Hermes delegation failed: ${result.status}`);
+        }
         const {
           output,
         } = await result.json();
@@ -113,7 +128,12 @@ export async function connectLive() {
             message.type ===
             "delegation.created"
           ) {
-            await handleDelegation(message);
+            try {
+              await handleDelegation(message);
+            } catch (error) {
+              // Admission may already have succeeded; do not start another run.
+              console.error("Hermes delegation status is unknown", error);
+            }
           }
         },
       );

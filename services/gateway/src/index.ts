@@ -152,13 +152,20 @@ app.post<{
   Body: {
     input: string;
     sessionId: string;
+    turnId?: string;
   };
-}>("/api/hermes", async (request) => {
-  const { input, sessionId } = request.body;
+}>("/api/hermes", async (request, reply) => {
+  const { input, sessionId, turnId } = request.body;
+  if (turnId !== undefined && (
+    typeof turnId !== "string" || turnId.length === 0 || turnId.length > 512
+  )) {
+    return reply.code(400).send({ error: "Invalid Hermes turn ID" });
+  }
 
   const run = await startHermesRun(
     input,
     sessionId,
+    turnId,
   );
 
   const output = await waitForHermes(run.run_id);

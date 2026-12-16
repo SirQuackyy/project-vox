@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 const HERMES_URL =
   process.env.HERMES_URL ?? "http://127.0.0.1:8642";
 
@@ -20,11 +22,16 @@ function headers(extra: Record<string, string> = {}) {
 export async function startHermesRun(
   input: string,
   sessionId: string,
+  turnId?: string,
 ) {
   const response = await fetch(`${HERMES_URL}/v1/runs`, {
     method: "POST",
     headers: headers({
-      "Idempotency-Key": crypto.randomUUID(),
+      "Idempotency-Key": turnId === undefined
+        ? crypto.randomUUID()
+        : createHash("sha256")
+            .update(JSON.stringify(["vox-hermes-turn-v1", sessionId, turnId]))
+            .digest("hex"),
       "X-Hermes-Session-Key": `lumi:${sessionId}`,
     }),
     body: JSON.stringify({
